@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.87 — Preserve recent CAD files (2026-11-11)
+
+- Prevent ETC startup helper macros from displacing CAD files in FreeCAD's Open Recent list.
+- Preserve the configured recent-file limit and save corrected history when automatic preference saving is enabled.
+- Verified with repeated NUT themed-session restarts on Windows using FreeCAD 26.3.0RC2, including opening the saved model from Open Recent. Five targeted regression checks passed.
+- Linux, macOS, and Develop-mode workflows were not runtime tested for this fix.
+
 ## 0.9.86 — Cross-platform launch and theme handling (2026-10-18)
 
 - Port Linux-validated Apply Theme, Develop Theme, packaged script loading, workbench discovery, and AppImage restarts/shortcuts to the consolidated workbench.

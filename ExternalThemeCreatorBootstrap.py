@@ -14,6 +14,75 @@ import FreeCAD as App
 import FreeCADGui as Gui
 
 
+def _protect_startup_recent_files():
+    """Keep ETC's positional startup macros from evicting real recent files."""
+    import sys
+
+    helper_names = {
+        'apply_runtime_stylesheet.FCMacro',
+        'apply_runtime_ui_layout.FCMacro',
+        'apply_packaged_theme_scripts.FCMacro',
+        'restore_theme_creator_splash_preference.FCMacro',
+        'apply_theme_creator_startup.FCMacro',
+        'apply_theme_creator_qss.FCMacro',
+        'signal_macos_gui_ready.FCMacro',
+        'signal_develop_shortcut_ready.FCMacro',
+    }
+
+    def is_helper(path):
+        path = str(path).replace('\\', '/')
+        name = path.rsplit('/', 1)[-1]
+        return ('/.ExternalThemeCreator_runtime/' in path and
+                (name in helper_names or
+                 (name.startswith('macos_bundle_ready_') and name.endswith('.FCMacro'))))
+
+    def path_key(path):
+        return os.path.normcase(os.path.abspath(str(path)))
+
+    pending = {path_key(path) for path in sys.argv[1:] if is_helper(path)}
+    if not pending:
+        return
+    window = Gui.getMainWindow()
+    if not hasattr(window, 'recentFileAdded'):
+        return
+    group = App.ParamGet('User parameter:BaseApp/Preferences/RecentFiles')
+
+    def read_files():
+        entries = [(int(name[3:]), value) for kind, name, value in group.GetContents()
+                   if kind == 'String' and name.startswith('MRU') and name[3:].isdigit()]
+        return [value for _, value in sorted(entries) if not is_helper(value)]
+
+    saved = read_files()
+
+    def file_added(filename):
+        nonlocal saved
+        key = path_key(filename)
+        if key not in pending:
+            saved = read_files()
+            return
+        # FreeCAD has already saved the truncated list when this signal fires.
+        # Restore the snapshot, then notify its native recent-files action so
+        # both menu contents and subsequent additions use the restored list.
+        count = group.GetInt('RecentFiles', 4)
+        for kind, name, value in group.GetContents():
+            if kind == 'String' and name.startswith('MRU') and name[3:].isdigit():
+                group.RemString(name)
+        for index, filename in enumerate(saved[:max(0, count)]):
+            group.SetString('MRU' + str(index), filename)
+        group.SetInt('RecentFiles', count)
+        if App.ParamGet('User parameter:BaseApp/Preferences/General').GetBool('SaveUserParameter', True):
+            App.saveParameter()
+        pending.discard(key)
+        if not pending:
+            window.recentFileAdded.disconnect(file_added)
+
+    window.recentFileAdded.connect(file_added)
+
+
+_protect_startup_recent_files()
+
+
+
 def _addon_dir():
     """Locate the workbench without relying on __file__ in FreeCAD InitGui."""
     spec = importlib.util.find_spec("ExternalThemeCreatorCommands")
